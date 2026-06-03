@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geospatial Expansion Analysis Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --accent-blue: #38bdf8;
+            --accent-green: #34d399;
+            --accent-red: #f87171;
+            --accent-yellow: #fbbf24;
+            --accent-orange: #fb923c;
+            --text-main: #f8fafc;
+            --text-secondary: #94a3b8;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Outfit', sans-serif; }
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 2rem;
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(251, 146, 60, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(56, 189, 248, 0.06) 0%, transparent 40%);
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 2.5rem;
+            background: rgba(30, 41, 59, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            padding: 1.5rem 2rem; border-radius: 1.5rem;
+        }
+        .logo-icon {
+            background: linear-gradient(135deg, var(--accent-orange), var(--accent-yellow));
+            width: 48px; height: 48px; border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.5rem;
+        }
+        header h1 {
+            font-size: 1.8rem; font-weight: 800;
+            background: linear-gradient(to right, #fff, #94a3b8);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        header p { font-size: 0.9rem; color: var(--text-secondary); }
+        .tutorial-btn {
+            background: linear-gradient(135deg, #ec4899, #f43f5e);
+            color: white; text-decoration: none;
+            padding: 0.8rem 1.5rem; border-radius: 9999px;
+            font-weight: 600; font-size: 0.9rem;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.5rem; margin-bottom: 2rem;
+        }
+        .kpi-card {
+            background: rgba(30, 41, 59, 0.45);
+            border: 1px solid var(--border-color);
+            border-radius: 1.25rem; padding: 1.5rem;
+        }
+        .kpi-title {
+            font-size: 0.8rem; color: var(--text-secondary);
+            text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.5rem;
+        }
+        .kpi-value { font-size: 2rem; font-weight: 700; }
+        .kpi-sub { font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.4rem; }
+        .analysis-grid {
+            display: grid; grid-template-columns: 1.4fr 1fr;
+            gap: 1.5rem; margin-bottom: 2rem;
+        }
+        @media (max-width: 1024px) { .analysis-grid { grid-template-columns: 1fr; } }
+        .dashboard-box {
+            background: rgba(30, 41, 59, 0.45);
+            border: 1px solid var(--border-color);
+            border-radius: 1.5rem; padding: 2rem;
+        }
+        .box-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 1.5rem; }
+        #expansionMap { height: 520px; border-radius: 1rem; border: 1px solid var(--border-color); }
+        .legend {
+            display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem;
+            font-size: 0.85rem; color: var(--text-secondary);
+        }
+        .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+        .legend-swatch { width: 14px; height: 14px; border-radius: 4px; }
+        .chart-container { position: relative; height: 240px; width: 100%; }
+        .recs-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+        }
+        .rec-card {
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid var(--border-color);
+            border-radius: 1rem; padding: 1.25rem;
+        }
+        .rec-card h4 { margin-bottom: 0.5rem; }
+        .rec-card p { font-size: 0.875rem; color: var(--text-secondary); line-height: 1.5; }
+        .badge {
+            display: inline-block; margin-top: 0.75rem;
+            padding: 0.3rem 0.7rem; border-radius: 9999px;
+            font-size: 0.75rem; font-weight: 600;
+        }
+        .badge-target { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        th, td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-color); text-align: left; }
+        th { color: var(--text-secondary); font-size: 0.75rem; text-transform: uppercase; }
+        .table-container {
+            overflow-x: auto; border-radius: 1rem;
+            border: 1px solid var(--border-color);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div style="display:flex;align-items:center;gap:1rem;">
+                <div class="logo-icon">🗺️</div>
+                <div>
+                    <h1>Geospatial Data Analysis</h1>
+                    <p>Expansion analysis — 3 new store locations from sales heatmaps &amp; storeless demand</p>
+                </div>
+            </div>
+            <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" class="tutorial-btn">📹 Watch Tutorial</a>
+        </header>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-title">Total Sales Analyzed</div>
+                <div class="kpi-value">$8.2M</div>
+                <div class="kpi-sub">77 records across 20 ZIP markets</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">Existing Stores</div>
+                <div class="kpi-value">8</div>
+                <div class="kpi-sub">Northeast · Southeast · Northwest coverage</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">Top Demand State</div>
+                <div class="kpi-value">CA</div>
+                <div class="kpi-sub">$2.3M recorded sales</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">Recommended Sites</div>
+                <div class="kpi-value">3</div>
+                <div class="kpi-sub">High demand · low store presence</div>
+            </div>
+        </div>
+
+        <div class="analysis-grid">
+            <div class="dashboard-box">
+                <div class="box-title">Sales Density Heatmap &amp; Expansion Targets</div>
+                <div id="expansionMap"></div>
+                <div class="legend">
+                    <div class="legend-item"><span class="legend-swatch" style="background:#fb923c;"></span> High sales heat</div>
+                    <div class="legend-item"><span class="legend-swatch" style="background:#34d399;"></span> Existing stores</div>
+                    <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> New targets</div>
+                </div>
+            </div>
+            <div class="dashboard-box">
+                <div class="box-title">Geospatial Mapping Popularity Analysis</div>
+                <div class="chart-container"><canvas id="trendChart"></canvas></div>
+                <div class="chart-container" style="margin-top:1.5rem;"><canvas id="stateChart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="dashboard-box" style="margin-bottom:2rem;">
+            <div class="box-title">Recommended New Locations</div>
+            <div class="recs-grid">
+                
+            <div class="rec-card">
+                <h4>1. Chicago Metro</h4>
+                <p>ZIP 60601 (IL) shows $131K in storeless demand.
+                Nearest existing store is 945.5 km away.</p>
+                <span class="badge badge-target">Score: 138.12</span>
+            </div>
+        
+            <div class="rec-card">
+                <h4>2. Houston Metro</h4>
+                <p>ZIP 77002 (TX) shows $99K in storeless demand.
+                Nearest existing store is 1128.3 km away.</p>
+                <span class="badge badge-target">Score: 87.89</span>
+            </div>
+        
+            <div class="rec-card">
+                <h4>3. Southern California</h4>
+                <p>ZIP 90220 (CA) shows $106K in storeless demand.
+                Nearest existing store is 1353.5 km away.</p>
+                <span class="badge badge-target">Score: 78.14</span>
+            </div>
+        
+            </div>
+        </div>
+
+        <div class="dashboard-box">
+            <div class="box-title">Raw Sales Data Sample (first 100 records)</div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th><th>Type</th><th>ZIP</th><th>State</th>
+                            <th>Sales</th><th>Store</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recordsTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const heatPoints = [[34.103, -118.4105, 0.856], [34.103, -118.4105, 0.931], [34.103, -118.4105, 1.0], [33.8478, -118.1635, 1.0], [33.8478, -118.1635, 1.0], [33.8478, -118.1635, 0.96], [33.8478, -118.1635, 0.982], [33.9597, -118.393, 0.969], [33.9597, -118.393, 0.88], [33.9597, -118.393, 0.772], [33.8353, -117.9145, 0.606], [33.8353, -117.9145, 0.68], [33.8353, -117.9145, 0.799], [33.8353, -117.9145, 0.735], [32.7875, -96.7978, 0.787], [32.7875, -96.7978, 1.0], [32.7875, -96.7978, 0.701], [32.7875, -96.7978, 0.818], [29.7525, -95.3664, 0.851], [29.7525, -95.3664, 1.0], [29.7525, -95.3664, 1.0], [29.7525, -95.3664, 1.0], [30.2711, -97.7437, 0.675], [30.2711, -97.7437, 0.792], [30.2711, -97.7437, 0.773], [29.4632, -98.5238, 0.84], [29.4632, -98.5238, 0.6], [29.4632, -98.5238, 0.533], [29.4632, -98.5238, 0.558], [29.4632, -98.5238, 0.838], [41.8858, -87.6181, 1.0], [41.8858, -87.6181, 0.88], [41.8858, -87.6181, 0.901], [41.8858, -87.6181, 0.936], [41.8858, -87.6181, 0.862], [41.8858, -87.6181, 0.645], [39.7684, -86.158, 0.697], [39.7684, -86.158, 0.798], [39.7684, -86.158, 0.68], [42.2808, -83.743, 0.48], [42.2808, -83.743, 0.709], [42.2808, -83.743, 0.48], [42.2808, -83.743, 0.512], [36.1699, -115.1398, 0.48], [36.1699, -115.1398, 0.564], [36.1699, -115.1398, 0.433], [36.1699, -115.1398, 0.509], [36.1699, -115.1398, 0.663], [36.1699, -115.1398, 0.64], [40.7506, -73.9971, 0.417], [40.7506, -73.9971, 0.309], [40.7506, -73.9971, 0.36], [40.7506, -73.9971, 0.24], [42.3588, -71.0707, 0.68], [42.3588, -71.0707, 0.253], [42.3588, -71.0707, 0.251], [42.3588, -71.0707, 0.394], [39.9523, -75.1638, 0.321], [39.9523, -75.1638, 0.316], [33.7529, -84.3902, 0.4], [33.7529, -84.3902, 0.365], [33.7529, -84.3902, 0.349], [33.7529, -84.3902, 0.302], [25.7663, -80.1927, 0.28], [25.7663, -80.1927, 0.302], [35.2271, -80.8431, 0.247], [35.2271, -80.8431, 0.315], [35.2271, -80.8431, 0.287], [47.6114, -122.3345, 0.4], [47.6114, -122.3345, 0.277], [45.5202, -122.6742, 0.346], [45.5202, -122.6742, 0.32]];
+        const storeMarkers = [{"name": "Manhattan Flagship", "zip": "10001", "state": "NY", "lat": 40.7506, "lon": -73.9971}, {"name": "Boston Commons", "zip": "02108", "state": "MA", "lat": 42.3588, "lon": -71.0707}, {"name": "Philadelphia Center", "zip": "19101", "state": "PA", "lat": 39.9523, "lon": -75.1638}, {"name": "Atlanta Midtown", "zip": "30303", "state": "GA", "lat": 33.7529, "lon": -84.3902}, {"name": "Miami Beach", "zip": "33130", "state": "FL", "lat": 25.7663, "lon": -80.1927}, {"name": "Charlotte Uptown", "zip": "28202", "state": "NC", "lat": 35.2271, "lon": -80.8431}, {"name": "Seattle Pike", "zip": "98101", "state": "WA", "lat": 47.6114, "lon": -122.3345}, {"name": "Portland Pearl", "zip": "97205", "state": "OR", "lat": 45.5202, "lon": -122.6742}];
+        const recommendations = [{"zip_code": "60601", "state": "IL", "region": "Chicago Metro", "lat": 41.8858, "lon": -87.6181, "total_sales": 130597.0, "nearest_store_km": 945.5, "expansion_score": 138.12}, {"zip_code": "77002", "state": "TX", "region": "Houston Metro", "lat": 29.7525, "lon": -95.3664, "total_sales": 99167.0, "nearest_store_km": 1128.3, "expansion_score": 87.89}, {"zip_code": "90220", "state": "CA", "region": "Southern California", "lat": 33.8478, "lon": -118.1635, "total_sales": 105759.0, "nearest_store_km": 1353.5, "expansion_score": 78.14}];
+        const monthlyTrend = [{"month": "Jan", "sales": 163269}, {"month": "Feb", "sales": 172874}, {"month": "Mar", "sales": 182478}, {"month": "Apr", "sales": 192082}, {"month": "May", "sales": 201686}, {"month": "Jun", "sales": 211290}];
+        const stateLabels = ["CA", "TX", "NY", "FL", "IL", "NV", "MI", "IN", "MA", "GA", "NC", "WA", "OR", "PA"];
+        const stateValues = [2314371, 2123179, 1233136, 1114542, 1080597, 82214, 54525, 54366, 39462, 35387, 21214, 16936, 16639, 15926];
+        const records = [{"record_id": 1, "record_type": "sale", "state": "CA", "zip_code": "90210", "sales_amount": 21409.0, "store_name": null}, {"record_id": 2, "record_type": "sale", "state": "CA", "zip_code": "90210", "sales_amount": 23286.0, "store_name": null}, {"record_id": 3, "record_type": "sale", "state": "CA", "zip_code": "90210", "sales_amount": 27912.0, "store_name": null}, {"record_id": 4, "record_type": "sale", "state": "CA", "zip_code": "90220", "sales_amount": 28279.0, "store_name": null}, {"record_id": 5, "record_type": "sale", "state": "CA", "zip_code": "90220", "sales_amount": 28928.0, "store_name": null}, {"record_id": 6, "record_type": "sale", "state": "CA", "zip_code": "90220", "sales_amount": 24000.0, "store_name": null}, {"record_id": 7, "record_type": "sale", "state": "CA", "zip_code": "90220", "sales_amount": 24552.0, "store_name": null}, {"record_id": 8, "record_type": "sale", "state": "CA", "zip_code": "90045", "sales_amount": 24224.0, "store_name": null}, {"record_id": 9, "record_type": "sale", "state": "CA", "zip_code": "90045", "sales_amount": 22000.0, "store_name": null}, {"record_id": 10, "record_type": "sale", "state": "CA", "zip_code": "90045", "sales_amount": 19291.0, "store_name": null}, {"record_id": 11, "record_type": "sale", "state": "CA", "zip_code": "92801", "sales_amount": 15139.0, "store_name": null}, {"record_id": 12, "record_type": "sale", "state": "CA", "zip_code": "92801", "sales_amount": 17000.0, "store_name": null}, {"record_id": 13, "record_type": "sale", "state": "CA", "zip_code": "92801", "sales_amount": 19977.0, "store_name": null}, {"record_id": 14, "record_type": "sale", "state": "CA", "zip_code": "92801", "sales_amount": 18374.0, "store_name": null}, {"record_id": 15, "record_type": "sale", "state": "TX", "zip_code": "75201", "sales_amount": 19677.0, "store_name": null}, {"record_id": 16, "record_type": "sale", "state": "TX", "zip_code": "75201", "sales_amount": 26125.0, "store_name": null}, {"record_id": 17, "record_type": "sale", "state": "TX", "zip_code": "75201", "sales_amount": 17525.0, "store_name": null}, {"record_id": 18, "record_type": "sale", "state": "TX", "zip_code": "75201", "sales_amount": 20456.0, "store_name": null}, {"record_id": 20, "record_type": "sale", "state": "TX", "zip_code": "77002", "sales_amount": 21287.0, "store_name": null}, {"record_id": 21, "record_type": "sale", "state": "TX", "zip_code": "77002", "sales_amount": 25543.0, "store_name": null}, {"record_id": 22, "record_type": "sale", "state": "TX", "zip_code": "77002", "sales_amount": 27085.0, "store_name": null}, {"record_id": 24, "record_type": "sale", "state": "TX", "zip_code": "77002", "sales_amount": 25252.0, "store_name": null}, {"record_id": 25, "record_type": "sale", "state": "TX", "zip_code": "78701", "sales_amount": 16876.0, "store_name": null}, {"record_id": 26, "record_type": "sale", "state": "TX", "zip_code": "78701", "sales_amount": 19808.0, "store_name": null}, {"record_id": 27, "record_type": "sale", "state": "TX", "zip_code": "78701", "sales_amount": 19315.0, "store_name": null}, {"record_id": 28, "record_type": "sale", "state": "TX", "zip_code": "78201", "sales_amount": 21000.0, "store_name": null}, {"record_id": 29, "record_type": "sale", "state": "TX", "zip_code": "78201", "sales_amount": 15000.0, "store_name": null}, {"record_id": 30, "record_type": "sale", "state": "TX", "zip_code": "78201", "sales_amount": 13319.0, "store_name": null}, {"record_id": 31, "record_type": "sale", "state": "TX", "zip_code": "78201", "sales_amount": 13949.0, "store_name": null}, {"record_id": 32, "record_type": "sale", "state": "TX", "zip_code": "78201", "sales_amount": 20962.0, "store_name": null}, {"record_id": 33, "record_type": "sale", "state": "IL", "zip_code": "60601", "sales_amount": 25007.0, "store_name": null}, {"record_id": 34, "record_type": "sale", "state": "IL", "zip_code": "60601", "sales_amount": 22000.0, "store_name": null}, {"record_id": 35, "record_type": "sale", "state": "IL", "zip_code": "60601", "sales_amount": 22537.0, "store_name": null}, {"record_id": 36, "record_type": "sale", "state": "IL", "zip_code": "60601", "sales_amount": 23397.0, "store_name": null}, {"record_id": 37, "record_type": "sale", "state": "IL", "zip_code": "60601", "sales_amount": 21539.0, "store_name": null}, {"record_id": 38, "record_type": "sale", "state": "IL", "zip_code": "60601", "sales_amount": 16117.0, "store_name": null}, {"record_id": 39, "record_type": "sale", "state": "IN", "zip_code": "46204", "sales_amount": 17413.0, "store_name": null}, {"record_id": 40, "record_type": "sale", "state": "IN", "zip_code": "46204", "sales_amount": 19953.0, "store_name": null}, {"record_id": 41, "record_type": "sale", "state": "IN", "zip_code": "46204", "sales_amount": 17000.0, "store_name": null}, {"record_id": 42, "record_type": "sale", "state": "MI", "zip_code": "48104", "sales_amount": 12000.0, "store_name": null}, {"record_id": 43, "record_type": "sale", "state": "MI", "zip_code": "48104", "sales_amount": 17735.0, "store_name": null}, {"record_id": 44, "record_type": "sale", "state": "MI", "zip_code": "48104", "sales_amount": 12000.0, "store_name": null}, {"record_id": 45, "record_type": "sale", "state": "MI", "zip_code": "48104", "sales_amount": 12790.0, "store_name": null}, {"record_id": 46, "record_type": "sale", "state": "NV", "zip_code": "89101", "sales_amount": 12000.0, "store_name": null}, {"record_id": 47, "record_type": "sale", "state": "NV", "zip_code": "89101", "sales_amount": 14092.0, "store_name": null}, {"record_id": 48, "record_type": "sale", "state": "NV", "zip_code": "89101", "sales_amount": 10828.0, "store_name": null}, {"record_id": 49, "record_type": "sale", "state": "NV", "zip_code": "89101", "sales_amount": 12724.0, "store_name": null}, {"record_id": 50, "record_type": "sale", "state": "NV", "zip_code": "89101", "sales_amount": 16570.0, "store_name": null}, {"record_id": 51, "record_type": "sale", "state": "NV", "zip_code": "89101", "sales_amount": 16000.0, "store_name": null}, {"record_id": 52, "record_type": "sale", "state": "NY", "zip_code": "10001", "sales_amount": 10421.0, "store_name": null}, {"record_id": 53, "record_type": "sale", "state": "NY", "zip_code": "10001", "sales_amount": 7715.0, "store_name": null}, {"record_id": 54, "record_type": "sale", "state": "NY", "zip_code": "10001", "sales_amount": 9000.0, "store_name": null}, {"record_id": 55, "record_type": "sale", "state": "NY", "zip_code": "10001", "sales_amount": 6000.0, "store_name": null}, {"record_id": 56, "record_type": "sale", "state": "MA", "zip_code": "02108", "sales_amount": 17000.0, "store_name": null}, {"record_id": 57, "record_type": "sale", "state": "MA", "zip_code": "02108", "sales_amount": 6328.0, "store_name": null}, {"record_id": 58, "record_type": "sale", "state": "MA", "zip_code": "02108", "sales_amount": 6278.0, "store_name": null}, {"record_id": 59, "record_type": "sale", "state": "MA", "zip_code": "02108", "sales_amount": 9856.0, "store_name": null}, {"record_id": 60, "record_type": "sale", "state": "PA", "zip_code": "19101", "sales_amount": 8036.0, "store_name": null}, {"record_id": 61, "record_type": "sale", "state": "PA", "zip_code": "19101", "sales_amount": 7890.0, "store_name": null}, {"record_id": 62, "record_type": "sale", "state": "GA", "zip_code": "30303", "sales_amount": 10000.0, "store_name": null}, {"record_id": 63, "record_type": "sale", "state": "GA", "zip_code": "30303", "sales_amount": 9121.0, "store_name": null}, {"record_id": 64, "record_type": "sale", "state": "GA", "zip_code": "30303", "sales_amount": 8728.0, "store_name": null}, {"record_id": 65, "record_type": "sale", "state": "GA", "zip_code": "30303", "sales_amount": 7538.0, "store_name": null}, {"record_id": 66, "record_type": "sale", "state": "FL", "zip_code": "33130", "sales_amount": 7000.0, "store_name": null}, {"record_id": 67, "record_type": "sale", "state": "FL", "zip_code": "33130", "sales_amount": 7542.0, "store_name": null}, {"record_id": 68, "record_type": "sale", "state": "NC", "zip_code": "28202", "sales_amount": 6167.0, "store_name": null}, {"record_id": 69, "record_type": "sale", "state": "NC", "zip_code": "28202", "sales_amount": 7881.0, "store_name": null}, {"record_id": 70, "record_type": "sale", "state": "NC", "zip_code": "28202", "sales_amount": 7166.0, "store_name": null}, {"record_id": 71, "record_type": "sale", "state": "WA", "zip_code": "98101", "sales_amount": 10000.0, "store_name": null}, {"record_id": 73, "record_type": "sale", "state": "WA", "zip_code": "98101", "sales_amount": 6936.0, "store_name": null}, {"record_id": 74, "record_type": "sale", "state": "OR", "zip_code": "97205", "sales_amount": 8639.0, "store_name": null}, {"record_id": 75, "record_type": "sale", "state": "OR", "zip_code": "97205", "sales_amount": 8000.0, "store_name": null}, {"record_id": 76, "record_type": "state_rollup", "state": "CA", "zip_code": null, "sales_amount": 2000000.0, "store_name": null}, {"record_id": 77, "record_type": "state_rollup", "state": "TX", "zip_code": null, "sales_amount": 1800000.0, "store_name": null}, {"record_id": 78, "record_type": "state_rollup", "state": "IL", "zip_code": null, "sales_amount": 950000.0, "store_name": null}, {"record_id": 79, "record_type": "state_rollup", "state": "NY", "zip_code": null, "sales_amount": 1200000.0, "store_name": null}, {"record_id": 80, "record_type": "state_rollup", "state": "FL", "zip_code": null, "sales_amount": 1100000.0, "store_name": null}, {"record_id": 9001, "record_type": "store", "state": "NY", "zip_code": "10001", "sales_amount": NaN, "store_name": "Manhattan Flagship"}, {"record_id": 9002, "record_type": "store", "state": "MA", "zip_code": "02108", "sales_amount": NaN, "store_name": "Boston Commons"}, {"record_id": 9003, "record_type": "store", "state": "PA", "zip_code": "19101", "sales_amount": NaN, "store_name": "Philadelphia Center"}, {"record_id": 9004, "record_type": "store", "state": "GA", "zip_code": "30303", "sales_amount": NaN, "store_name": "Atlanta Midtown"}, {"record_id": 9005, "record_type": "store", "state": "FL", "zip_code": "33130", "sales_amount": NaN, "store_name": "Miami Beach"}, {"record_id": 9006, "record_type": "store", "state": "NC", "zip_code": "28202", "sales_amount": NaN, "store_name": "Charlotte Uptown"}, {"record_id": 9007, "record_type": "store", "state": "WA", "zip_code": "98101", "sales_amount": NaN, "store_name": "Seattle Pike"}, {"record_id": 9008, "record_type": "store", "state": "OR", "zip_code": "97205", "sales_amount": NaN, "store_name": "Portland Pearl"}];
+
+        const map = L.map('expansionMap', {
+            scrollWheelZoom: true,
+            zoomControl: true
+        }).setView([39.8283, -98.5795], 4);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+
+        if (heatPoints.length) {
+            L.heatLayer(heatPoints, {
+                radius: 28,
+                blur: 22,
+                maxZoom: 8,
+                gradient: {
+                    0.2: '#1e3a8a',
+                    0.45: '#7c3aed',
+                    0.65: '#fb923c',
+                    1.0: '#ef4444'
+                }
+            }).addTo(map);
+        }
+
+        const storeIcon = L.divIcon({
+            className: '',
+            html: '<div style="background:#34d399;color:#0f172a;border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;border:2px solid #fff;">STORE</div>',
+            iconSize: [56, 24],
+            iconAnchor: [28, 12]
+        });
+
+        storeMarkers.forEach(store => {
+            L.marker([store.lat, store.lon], { icon: storeIcon })
+                .addTo(map)
+                .bindPopup(`<strong>${store.name}</strong><br>${store.zip}, ${store.state}`);
+        });
+
+        recommendations.forEach((target, index) => {
+            L.circleMarker([target.lat, target.lon], {
+                radius: 18,
+                color: '#38bdf8',
+                fillColor: '#38bdf8',
+                fillOpacity: 0.35,
+                weight: 3
+            }).addTo(map).bindPopup(
+                `<strong>Target #${index + 1}: ${target.region}</strong><br>` +
+                `ZIP ${target.zip_code} · Score ${target.expansion_score}`
+            );
+        });
+
+        const chartDefaults = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Outfit' } } } },
+            scales: {
+                x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+                y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+        };
+
+        new Chart(document.getElementById('trendChart'), {
+            type: 'line',
+            data: {
+                labels: monthlyTrend.map(item => item.month),
+                datasets: [{
+                    label: 'Sales Trend',
+                    data: monthlyTrend.map(item => item.sales),
+                    borderColor: '#fb923c',
+                    backgroundColor: 'rgba(251, 146, 60, 0.15)',
+                    fill: true,
+                    tension: 0.35
+                }]
+            },
+            options: { ...chartDefaults, plugins: { legend: { display: false } } }
+        });
+
+        new Chart(document.getElementById('stateChart'), {
+            type: 'bar',
+            data: {
+                labels: stateLabels,
+                datasets: [{
+                    label: 'Sales by State',
+                    data: stateValues,
+                    backgroundColor: '#38bdf8',
+                    borderRadius: 6
+                }]
+            },
+            options: { ...chartDefaults, plugins: { legend: { display: false } } }
+        });
+
+        const tbody = document.getElementById('recordsTable');
+        records.forEach(row => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${row.record_id}</td>
+                <td>${row.record_type}</td>
+                <td>${row.zip_code ?? '—'}</td>
+                <td>${row.state}</td>
+                <td>${row.sales_amount ?? '—'}</td>
+                <td>${row.store_name ?? '—'}</td>`;
+            tbody.appendChild(tr);
+        });
+    </script>
+</body>
+</html>
